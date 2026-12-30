@@ -1,10 +1,9 @@
 import json
 import sqlite3
-from functools import wraps
+from functools import cmp_to_key, wraps
 from itertools import groupby
 from shutil import copy
 from time import time
-from string import strip
 import csv
 
 from flask import Flask, request, render_template
@@ -46,21 +45,9 @@ def utf_8_encoder(unicode_csv_data):
 
 def likify(input_str):
     # sqlite doesn't support [] so no need to escape
-    return u'%{}%'.format(input_str.replace('!', '!!').replace('%', '!%').replace('_', '!_'))
+    return '%{}%'.format(input_str.replace('!', '!!').replace('%', '!%').replace('_', '!_'))
 
 def sort_guilds(data, search):
-    def cmp_rank_seed(a, b):
-        # superseeds first
-        if a['gw_num'] != b['gw_num']:
-            return a['gw_num'] - b['gw_num']
-
-        # seeds next
-        if a['is_seed'] != b['is_seed']:
-            return b['is_seed'] - a['is_seed']
-
-        # higher rank comes first
-        return a['rank'] - b['rank']
-
     def cmp_func(a, b):
         a_name = a['data'][0]['name'].lower()
         b_name = b['data'][0]['name'].lower()
@@ -72,12 +59,12 @@ def sort_guilds(data, search):
         if a_name != search and b_name == search:
             return 1
 
-        # case 3: both have matching name, sort based on rank and seed status
+        # case 3: both have matching name, sort based on rank
         if a_name == search and b_name == search:
-            return cmp_rank_seed(a['data'][0], b['data'][0])
+            return a['data'][0]['rank'] - b['data'][0]['rank']
 
         # case 4: neither have matching name
-        # names that contain the search come first, then sort based on rank and seed status
+        # names that contain the search come first, then sort based on rank
         in_name_a = search in a_name
         in_name_b = search in b_name
 
@@ -87,10 +74,10 @@ def sort_guilds(data, search):
         if not in_name_a and in_name_b:
             return 1
 
-        return cmp_rank_seed(a['data'][0], b['data'][0])
+        return a['data'][0]['rank'] - b['data'][0]['rank']
 
     search = search.lower()
-    return sorted(data, cmp=cmp_func)
+    return sorted(data, key=cmp_to_key(cmp_func))
 
 @app.route('/')
 def index():
